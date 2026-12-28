@@ -54,7 +54,6 @@ class Desk:
         """Runs a tool in one transaction together with its audit row and its idempotency record."""
         handler: Callable[..., Json] = getattr(self, f"_{tool}")
         faults = self.faults.get(tool, [])
-        fault = faults.pop(0) if faults else None
         action = approvals.fingerprint(tool, args)
         started = time.perf_counter()
 
@@ -66,7 +65,8 @@ class Desk:
         # IMMEDIATE takes the write lock now, so the checks below cannot go stale before the write.
         self.db.execute("BEGIN IMMEDIATE")
         try:
-            if fault == "fails_before":
+            if faults[:1] == ["fails_before"]:
+                faults.pop(0)
                 raise DeskError("transient", "The order system did not respond. Try again.")
             result = self._replay(call_id, action)
             if result is None:
@@ -90,7 +90,9 @@ class Desk:
         except BaseException:
             self.db.execute("ROLLBACK")
             raise
-        if fault == "reply_lost":
+        # Only reached when the call worked. A refused call has no result whose loss could matter.
+        if faults[:1] == ["reply_lost"]:
+            faults.pop(0)
             raise DeskError("transient", "The connection dropped before a reply. Try again.")
         return result
 

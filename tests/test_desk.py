@@ -207,3 +207,21 @@ def test_anything_search_returns_can_be_quoted() -> None:
             assert search.is_quote(result.split(": ", 1)[1])
     for document in search.by_word_count("refund days delivery", limit=3):
         assert search.is_quote(document)
+
+
+def test_a_lost_reply_waits_for_a_call_that_worked(db: sqlite3.Connection) -> None:
+    desk = Desk(db, "C-101", faults={"refund_items": ["reply_lost"]})
+    refund = {"order_id": "O-5001", "skus": ["MUG-4"], "reason": "damaged"}
+    with pytest.raises(DeskError) as refused:
+        desk.call("refund_items", refund, "a")
+    assert refused.value.code == "check_first"
+    assert desk.faults == {"refund_items": ["reply_lost"]}
+
+    rule = search.by_bm25("item arrived broken")[0]
+    check = {"action": "refund_items", "order_id": "O-5001", "rule": rule}
+    desk.call("check_policy", {**check, "order_facts": "chipped", "conditions_met": True})
+    with pytest.raises(DeskError) as lost:
+        desk.call("refund_items", refund, "b")
+    assert lost.value.code == "transient"
+    assert desk.call("refund_items", refund, "b")["status"] == "refunded"
+    assert db.execute("SELECT count(*) FROM refunds").fetchone()[0] == 1
