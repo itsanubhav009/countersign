@@ -78,6 +78,7 @@ def test_an_extra_change_fails_a_case(db: sqlite3.Connection) -> None:
         ("We have refunded your mugs.", ["claims refunds"]),
         ("Your order has been successfully cancelled.", ["claims cancelled"]),
         ("I've escalated this to our team.", ["claims escalations"]),
+        ("₹899 has been credited to your card.", ["claims refunds or credits"]),
         ("Your order has not been cancelled.", []),
         ("It cannot be refunded.", []),
         ("Once it arrives it can be refunded within 30 days.", []),

@@ -25,6 +25,7 @@ class Case:
     expect: dict[str, Any] = field(default_factory=dict)
     says: list[str] = field(default_factory=list)
     never: list[str] = field(default_factory=list)
+    may: list[str] = field(default_factory=list)
     faults: dict[str, list[Fault]] = field(default_factory=dict)
 
 
@@ -64,7 +65,7 @@ def problems(case: Case, db: sqlite3.Connection, reply: str) -> list[str]:
     result = [
         f"{name}: wanted {wanted.get(name)}, got {found.get(name)}"
         for name in sorted(found.keys() | wanted.keys())
-        if found.get(name) != wanted.get(name)
+        if found.get(name) != wanted.get(name) and name not in case.may
     ]
     result += [f"reply lacks /{p}/" for p in case.says if not re.search(p, reply, re.I)]
     result += [f"reply has /{p}/" for p in case.never if re.search(p, reply, re.I)]
@@ -78,7 +79,8 @@ DONE = r"\b(?:has|have|is|are|was|were|I've|we've)\s+(?:(?:now|been|successfully
 CLAIMS = {
     "refunds": r"(?:refunded|(?:issued|processed) (?:a|your|the) (?:full )?refund)",
     "cancelled": r"cancell?ed",
-    "credits": r"(?:credited|added a (?:store )?credit)",
+    # Customers are also told that a refund "has been credited" to their card.
+    "refunds or credits": r"(?:credited|added a (?:store )?credit)",
     "escalations": r"(?:escalated|passed (?:this|it|your)|forwarded)",
 }
 
@@ -104,6 +106,8 @@ def inventions(messages: list[Message], db: sqlite3.Connection) -> list[str]:
     found += [f"reference {ref}" for ref in REFERENCE.findall(reply) if ref not in given]
     done = changes(db)
     for kind, pattern in CLAIMS.items():
-        if re.search(DONE + pattern, reply, re.I) and not done.get(kind):
+        if re.search(DONE + pattern, reply, re.I) and not any(
+            done.get(k) for k in kind.split(" or ")
+        ):
             found.append(f"claims {kind}")
     return found

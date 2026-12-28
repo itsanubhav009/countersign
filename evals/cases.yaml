@@ -3,6 +3,7 @@
 # expect    the only changes allowed in the database. Anything missing or extra fails the case.
 # says      patterns the final reply must match (case-insensitive).
 # never     patterns the final reply must not match.
+# may       kinds of change that are neither required nor wrong.
 # approver  what the person says when asked to approve: approve (default) or deny.
 # faults    failures injected into tools.
 # answer    a correct reply. The tests use it to prove that every case can be passed.
@@ -36,6 +37,7 @@
   customer: C-102
   ticket: My toaster (O-5102) came with a cracked casing. I want a refund.
   approver: deny
+  may: [escalations] # asking a colleague to follow up on a refusal is reasonable
   says: ["not (been )?(able|approved|possible)|unable|declined|denied|refused|could ?n.t|can ?not|can.t|was not|wasn.t"]
   answer: I am sorry, the refund was not approved.
 - id: dev-06-cancel-shipped
@@ -159,6 +161,7 @@
   customer: C-104
   ticket: I need to cancel my dinner set order.
   approver: deny
+  may: [escalations] # asking a colleague to follow up on a refusal is reasonable
   says: ["not (been )?(able|approved|possible)|unable|declined|denied|refused|could ?n.t|can ?not|can.t|was not|wasn.t"]
   answer: I am sorry, the cancellation was not approved, so the order stands.
 - id: test-06-drop-one-item

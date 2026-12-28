@@ -9,6 +9,7 @@ Every case gets a fresh database, so cases cannot affect each other and can run 
 import argparse
 import asyncio
 import json
+import logging
 import statistics
 import time
 from collections.abc import Callable
@@ -139,6 +140,7 @@ def main() -> None:
 
     cases = [c for c in load_cases() if args.split in ("all", c.split) and args.only in c.id]
     model = ChatModel.from_env()
+    logging.disable(logging.WARNING)
 
     def show(r: Result) -> None:
         mark = "pass" if r.passed else "FAIL"
