@@ -174,7 +174,7 @@ async def test_works_as_a_real_stdio_server(tmp_path: Path) -> None:
     args = ["-m", "countersign.cli", "--db", str(tmp_path / "desk.db"), "serve", "C-103"]
     async with Client(StdioServerParameters(command=sys.executable, args=args)) as client:
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-        assert len(tools) == 8
+        assert len(tools) == 9
         assert tools["refund_items"].annotations is not None
         assert tools["refund_items"].annotations.destructive_hint
         found = await client.call_tool("get_order", {"order_id": "O-5201"})
@@ -193,7 +193,7 @@ def test_cli_approval_flow(tmp_path: Path) -> None:
 
     from countersign.db import connect
 
-    Desk(connect(path), "C-102").call(
+    Desk(connect(path), "C-102", check_first=False).call(
         "refund_items", {"order_id": "O-5102", "skus": ["TST-5"], "reason": "damaged"}
     )
     assert "Refund ₹3299 on O-5102 for Two-slice toaster (damaged)" in cli("approvals")

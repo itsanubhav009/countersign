@@ -55,7 +55,7 @@ async def run_case(
     case: Case, variant: Variant, model: Model, trial: int = 1, tool_attempts: int = 3
 ) -> Result:
     db = connect()
-    desk = Desk(db, case.customer, variant.retrieval, variant.day_counts)
+    desk = Desk(db, case.customer, variant.retrieval, variant.day_counts, variant.check_first)
     desk.faults = {tool: list(kinds) for tool, kinds in case.faults.items()}
     planned = sum(len(kinds) for kinds in case.faults.values())
     run = start(case.customer, variant.name, variant.prompt, case.ticket)

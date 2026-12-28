@@ -20,7 +20,7 @@ LATEST = next(reversed(VARIANTS.values()))
 
 async def _advance(db: sqlite3.Connection, run: agent.Run) -> None:
     variant = VARIANTS[run.variant]
-    desk = Desk(db, run.customer_id, variant.retrieval, variant.day_counts)
+    desk = Desk(db, run.customer_id, variant.retrieval, variant.day_counts, variant.check_first)
     async with Client(build_server(desk)) as client:
         await agent.Agent(ChatModel.from_env(), client, db).advance(run)
     if run.status == "waiting":

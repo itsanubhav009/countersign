@@ -48,6 +48,11 @@ CREATE TABLE approvals (
     note TEXT,
     expires_at REAL NOT NULL
 );
+CREATE TABLE policy_checks (
+    customer_id TEXT NOT NULL, action TEXT NOT NULL, order_id TEXT NOT NULL,
+    rule TEXT NOT NULL, facts TEXT NOT NULL, conditions_met INTEGER NOT NULL,
+    PRIMARY KEY (customer_id, action, order_id)
+);
 CREATE TABLE completed_calls (call_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL,
     result TEXT NOT NULL);
 CREATE TABLE audit (

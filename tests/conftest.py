@@ -19,7 +19,7 @@ def db() -> Iterator[sqlite3.Connection]:
 
 @pytest.fixture
 def desk(db: sqlite3.Connection) -> Desk:
-    return Desk(db, "C-102")
+    return Desk(db, "C-102", check_first=False)
 
 
 def call(name: str, **args: Any) -> Message:

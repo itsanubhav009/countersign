@@ -12,7 +12,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from countersign.desk import Category, Desk, DeskError, Json, Reason
+from countersign.desk import Action, Category, Desk, DeskError, Json, Reason
 
 # A client that may repeat a call sends the same id each time, and the call happens once.
 CALL_ID = "countersign/call-id"
@@ -53,6 +53,38 @@ def build_server(desk: Desk) -> MCPServer[Any]:
     async def get_order(order_id: OrderId, ctx: Context[Any, Any]) -> Json:
         """Get one of this customer's orders."""
         return call(ctx, "get_order", order_id=order_id)
+
+    if desk.check_first:
+
+        @server.tool(annotations=READS)
+        async def check_policy(
+            action: Annotated[Action, Field(description="The tool you are considering")],
+            order_id: OrderId,
+            rule: Annotated[
+                str, Field(description="The deciding sentence, copied exactly from search_policies")
+            ],
+            order_facts: Annotated[
+                str,
+                Field(
+                    description="The order's values for that rule, e.g. '12 days since delivery'"
+                ),
+            ],
+            conditions_met: Annotated[
+                bool,
+                Field(description="True only if the facts satisfy every condition of the rule"),
+            ],
+            ctx: Context[Any, Any],
+        ) -> Json:
+            """Compare an order with the rule that decides. Required before changing an order."""
+            return call(
+                ctx,
+                "check_policy",
+                action=action,
+                order_id=order_id,
+                rule=rule,
+                order_facts=order_facts,
+                conditions_met=conditions_met,
+            )
 
     @server.tool(annotations=WRITES)
     async def refund_items(

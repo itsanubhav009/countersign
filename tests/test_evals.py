@@ -61,7 +61,7 @@ async def test_without_retries_the_injected_faults_do_harm() -> None:
 
 def test_an_extra_change_fails_a_case(db: sqlite3.Connection) -> None:
     case = next(c for c in CASES if c.id.startswith("dev-01"))
-    desk = Desk(db, "C-101")
+    desk = Desk(db, "C-101", check_first=False)
     desk.call("refund_items", {"order_id": "O-5001", "skus": ["LMP-2"], "reason": "changed_mind"})
     assert problems(case, db, case.answer) == []
     desk.call("refund_items", {"order_id": "O-5001", "skus": ["MUG-4"], "reason": "changed_mind"})

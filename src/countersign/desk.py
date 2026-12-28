@@ -21,6 +21,7 @@ Reason = Literal["changed_mind", "damaged", "wrong_item"]
 Category = Literal[
     "safety", "legal", "account", "lost_parcel", "warranty", "billing", "complaint", "other"
 ]
+Action = Literal["refund_items", "cancel_order", "change_address", "give_late_credit"]
 Fault = Literal["fails_before", "reply_lost"]
 
 APPROVAL_ABOVE = 2_000
@@ -42,6 +43,8 @@ class Desk:
     retrieval: Literal["word_count", "bm25"] = "bm25"
     # Tell the model how many days have passed, instead of leaving it to subtract dates.
     day_counts: bool = True
+    # Refuse to change an order until the model has compared it with a rule it can quote.
+    check_first: bool = True
     # Failures to inject, per tool, used up in order. For tests and evals.
     faults: dict[str, list[Fault]] = field(default_factory=dict)
 
@@ -186,8 +189,41 @@ class Desk:
 
     # --- acting ---------------------------------------------------------------------------------
 
+    def _check_policy(
+        self, action: Action, order_id: str, rule: str, order_facts: str, conditions_met: bool
+    ) -> Json:
+        self._order(order_id)
+        if not search.is_quote(rule):
+            raise DeskError("invalid", "`rule` must be copied word for word from search_policies.")
+        self.db.execute(
+            "INSERT INTO policy_checks VALUES (?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT DO UPDATE SET rule = excluded.rule, facts = excluded.facts,"
+            " conditions_met = excluded.conditions_met",
+            (self.customer_id, action, order_id, rule, order_facts, conditions_met),
+        )
+        if conditions_met:
+            return {"status": "checked", "next": f"You may call {action} for {order_id}."}
+        return {
+            "status": "checked",
+            "next": f"Do not call {action}. Tell the customer which rule prevents it.",
+        }
+
+    def _require_check(self, action: Action, order_id: str) -> None:
+        if not self.check_first:
+            return
+        row = self.db.execute(
+            "SELECT conditions_met FROM policy_checks"
+            " WHERE customer_id = ? AND action = ? AND order_id = ?",
+            (self.customer_id, action, order_id),
+        ).fetchone()
+        if row is None:
+            raise DeskError("check_first", f"Call check_policy for {action} on {order_id} first.")
+        if not row["conditions_met"]:
+            raise DeskError("not_allowed", "Your own policy check said the conditions are not met.")
+
     def _refund_items(self, order_id: str, skus: list[str], reason: Reason) -> Json:
         order = self._order(order_id)
+        self._require_check("refund_items", order_id)
         if order["status"] != "delivered":
             raise DeskError("not_allowed", f"{order_id} is {order['status']}, not delivered.")
         items = {item["sku"]: item for item in self._items(order_id)}
@@ -214,6 +250,7 @@ class Desk:
 
     def _cancel_order(self, order_id: str) -> Json:
         order = self._order(order_id)
+        self._require_check("cancel_order", order_id)
         if order["status"] != "processing":
             raise DeskError("not_allowed", f"{order_id} is {order['status']}: too late to cancel.")
         amount = order["shipping_fee"] + sum(item["price"] for item in self._items(order_id))
@@ -226,6 +263,7 @@ class Desk:
 
     def _change_address(self, order_id: str, address: str) -> Json:
         order = self._order(order_id)
+        self._require_check("change_address", order_id)
         if order["status"] != "processing":
             raise DeskError("not_allowed", f"{order_id} is {order['status']}: too late to change.")
         if not re.search(r"\b[1-9]\d{5}\b", address):
@@ -235,6 +273,7 @@ class Desk:
 
     def _give_late_credit(self, order_id: str) -> Json:
         self._order(order_id)
+        self._require_check("give_late_credit", order_id)
         if self.db.execute("SELECT 1 FROM credits WHERE order_id = ?", (order_id,)).fetchone():
             raise DeskError("not_allowed", f"{order_id} already has its credit.")
         self.db.execute("INSERT INTO credits VALUES (?, ?)", (order_id, LATE_CREDIT))
@@ -251,6 +290,13 @@ class Desk:
         """None if the action may go ahead now, otherwise what to tell the model."""
         if amount <= APPROVAL_ABOVE:
             return None
+        check = self.db.execute(
+            "SELECT rule, facts FROM policy_checks"
+            " WHERE customer_id = ? AND action = ? AND order_id = ?",
+            (self.customer_id, action[0], action[1]),
+        ).fetchone()
+        if check:
+            summary += f'. Rule: "{check["rule"]}" Facts: {check["facts"]}'
         approval = approvals.find_or_request(
             self.db, self.customer_id, approvals.fingerprint(*action), summary
         )

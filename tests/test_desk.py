@@ -24,7 +24,7 @@ def refused(desk: Desk, tool: str, args: dict[str, Any]) -> str:
 
 
 def test_small_refunds_go_through_and_only_once(db: sqlite3.Connection) -> None:
-    desk = Desk(db, "C-101")
+    desk = Desk(db, "C-101", check_first=False)
     assert desk.call("refund_items", MUGS)["amount"] == 899
     assert refused(desk, "refund_items", MUGS) == "not_allowed"
     assert count(db, "refunds") == 1
@@ -91,13 +91,13 @@ def test_impossible_requests_are_refused(
 
 
 def test_cancelling_returns_everything_paid(db: sqlite3.Connection) -> None:
-    desk = Desk(db, "C-101")
+    desk = Desk(db, "C-101", check_first=False)
     assert desk.call("cancel_order", {"order_id": "O-5002"})["amount"] == 1299 + 99
     assert refused(desk, "cancel_order", {"order_id": "O-5002"}) == "not_allowed"
 
 
 def test_addresses_need_a_pin_code(db: sqlite3.Connection) -> None:
-    desk = Desk(db, "C-101")
+    desk = Desk(db, "C-101", check_first=False)
     assert (
         refused(desk, "change_address", {"order_id": "O-5002", "address": "MG Road"}) == "invalid"
     )
@@ -121,7 +121,7 @@ def test_two_processes_refunding_at_once_refund_once(tmp_path: Path) -> None:
     barrier = threading.Barrier(8)
 
     def attempt() -> None:
-        desk = Desk(connect(path), "C-101")
+        desk = Desk(connect(path), "C-101", check_first=False)
         barrier.wait()
         try:
             outcomes.append(desk.call("refund_items", MUGS)["status"])
@@ -161,3 +161,40 @@ def test_the_audit_log_cannot_be_edited_quietly(desk: Desk) -> None:
     desk.db.execute("DROP TRIGGER audit_no_delete")
     desk.db.execute("DELETE FROM audit WHERE id = 3")
     assert audit.verify(desk.db) == 4
+
+
+RULE = "Most items can be returned for a refund up to and including 30 days after delivery."
+
+
+def check(desk: Desk, met: bool, rule: str = RULE) -> dict[str, Any]:
+    args = {"action": "refund_items", "order_id": "O-5001", "rule": rule}
+    return desk.call("check_policy", args | {"order_facts": "15 days", "conditions_met": met})
+
+
+def test_orders_change_only_after_a_policy_check(db: sqlite3.Connection) -> None:
+    desk = Desk(db, "C-101")
+    assert refused(desk, "refund_items", MUGS) == "check_first"
+    check(desk, met=False)
+    assert refused(desk, "refund_items", MUGS) == "not_allowed"
+    check(desk, met=True)
+    # The check was for refunding this order, not for anything else.
+    assert refused(desk, "cancel_order", {"order_id": "O-5002"}) == "check_first"
+    assert desk.call("refund_items", MUGS)["status"] == "refunded"
+
+
+def test_an_invented_rule_is_not_accepted(db: sqlite3.Connection) -> None:
+    with pytest.raises(DeskError, match="word for word"):
+        check(Desk(db, "C-101"), met=True, rule="Items can be returned within 90 days of delivery.")
+    # Different spacing, case and quote marks are fine.
+    check(Desk(db, "C-101"), met=True, rule=f'"{RULE.upper().replace(" ", "  ")}"')
+
+
+def test_the_person_sees_the_rule_and_the_facts(db: sqlite3.Connection) -> None:
+    desk = Desk(db, "C-102")
+    args = {"action": "refund_items", "order_id": "O-5102", "rule": RULE}
+    desk.call("check_policy", args | {"order_facts": "6 days", "conditions_met": True})
+    desk.call("refund_items", TOASTER)
+    [approval] = approvals.pending(db)
+    assert "₹3299" in approval.summary
+    assert "30 days after delivery" in approval.summary
+    assert "6 days" in approval.summary

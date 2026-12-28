@@ -86,3 +86,13 @@ def by_bm25(query: str, limit: int = 3) -> list[str]:
             scored.append((score, section))
     scored.sort(key=lambda pair: -pair[0])
     return [f"{s.title} ({s.document}): {s.text}" for _, s in scored[:limit]]
+
+
+def is_quote(text: str) -> bool:
+    """Whether this passage really is in the policies, apart from spacing, case and quote marks."""
+
+    def plain(value: str) -> str:
+        return " ".join(value.lower().replace("`", "").split()).strip(" .\"'“”")
+
+    wanted = plain(text)
+    return len(wanted) >= 20 and any(wanted in plain(body) for body in documents().values())
