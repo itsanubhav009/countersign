@@ -51,6 +51,7 @@ class ChatModel:
             base_url=os.environ.get("COUNTERSIGN_BASE_URL", "http://127.0.0.1:8099/v1"),
             model=os.environ.get("COUNTERSIGN_MODEL", "local"),
             api_key=os.environ.get("COUNTERSIGN_API_KEY", ""),
+            timeout=float(os.environ.get("COUNTERSIGN_TIMEOUT", "120")),
             extra=json.loads(
                 os.environ.get(
                     "COUNTERSIGN_EXTRA", '{"chat_template_kwargs": {"enable_thinking": false}}'

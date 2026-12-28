@@ -127,6 +127,11 @@ def summarize(results: list[Result]) -> dict[str, Any]:
     }
 
 
+def write(path: Path, results: list[Result]) -> None:
+    data = {"summary": summarize(results), "runs": [asdict(r) for r in results]}
+    path.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--variant", choices=VARIANTS, required=True)
@@ -135,10 +140,13 @@ def main() -> None:
     parser.add_argument("--parallel", type=int, default=2)
     parser.add_argument("--tool-attempts", type=int, default=3, help="1 turns retries off")
     parser.add_argument("--only", default="", help="run only cases whose id contains this")
+    parser.add_argument("--shard", default="1/1", help="2/8 runs the second of eight equal parts")
     parser.add_argument("--name", help="save under evals/results/<name>")
     args = parser.parse_args()
 
     cases = [c for c in load_cases() if args.split in ("all", c.split) and args.only in c.id]
+    part, parts = map(int, args.shard.split("/"))
+    cases = cases[part - 1 :: parts]
     model = ChatModel.from_env()
     logging.disable(logging.WARNING)
 
@@ -162,8 +170,7 @@ def main() -> None:
     if args.name:
         RESULTS.mkdir(exist_ok=True)
         path = RESULTS / f"{args.name}.{args.variant}.{args.split}.json"
-        data = {"summary": summary, "runs": [asdict(r) for r in results]}
-        path.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
+        write(path, results)
         print(f"wrote {path.relative_to(Path.cwd())}")
 
 

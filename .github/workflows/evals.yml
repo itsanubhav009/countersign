@@ -1,0 +1,79 @@
+# Runs the evals against a real model on free runners. Start it from the Actions tab, or:
+#   gh workflow run evals.yml -f variants='["baseline","v3"]' -f split=test
+name: Evals
+on:
+  workflow_dispatch:
+    inputs:
+      variants: { description: JSON list of variants, default: '["baseline", "v3"]' }
+      split: { type: choice, options: [dev, test], default: test }
+      tool_attempts: { description: "1 turns tool retries off", default: "3" }
+permissions:
+  contents: read
+
+env:
+  LLAMA_CPP: b13747
+  LLAMA_CPP_SHA256: f93a72a18a577da859536dc8a899f4e788810937a784f4efbcfccd51ca45982a
+  MODEL_URL: https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/resolve/8d43d974efc48399cb58957ad49c8b26bf5a109c/Qwen3.5-4B-Q4_K_M.gguf
+  MODEL_SHA256: 217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(inputs.variants) }}
+        shard: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/cache@v4
+        with:
+          path: model.gguf
+          key: model-${{ env.MODEL_SHA256 }}
+      - name: Get the model and llama.cpp, checked against their hashes
+        run: |
+          [ -f model.gguf ] || curl -sSL --fail --retry 5 --retry-all-errors -o model.gguf "$MODEL_URL"
+          echo "$MODEL_SHA256  model.gguf" | sha256sum --check
+          curl -sSL --fail --retry 5 -o llama.tar.gz \
+            "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA_CPP/llama-$LLAMA_CPP-bin-ubuntu-arm64.tar.gz"
+          echo "$LLAMA_CPP_SHA256  llama.tar.gz" | sha256sum --check
+          mkdir llama && tar xzf llama.tar.gz -C llama
+      - name: Start the model
+        run: |
+          server=$(find llama -name llama-server -type f)
+          LD_LIBRARY_PATH=$(dirname "$server") "$server" -m model.gguf --port 8099 -np 1 -c 12288 \
+            --cache-ram 2048 --jinja --seed 1 > llama.log 2>&1 &
+          curl -s --retry 60 --retry-delay 1 --retry-all-errors --fail http://127.0.0.1:8099/health
+      - name: Run
+        env: { COUNTERSIGN_TIMEOUT: "900" }
+        run: |
+          uv run --no-dev python -m evals.run --variant ${{ matrix.variant }} --split ${{ inputs.split }} \
+            --shard ${{ matrix.shard }}/5 --parallel 1 --tool-attempts ${{ inputs.tool_attempts }} \
+            --name part${{ matrix.shard }}
+      - if: failure()
+        run: tail -50 llama.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.variant }}-${{ matrix.shard }}
+          path: evals/results/*.json
+
+  report:
+    needs: run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/download-artifact@v4
+        with: { path: parts, merge-multiple: true }
+      - name: Join the parts
+        run: |
+          mkdir -p out
+          for variant in $(echo '${{ inputs.variants }}' | jq -r '.[]'); do
+            echo "## $variant" >> "$GITHUB_STEP_SUMMARY"
+            uv run --no-dev python -m evals.merge "out/qwen3.5-4b.$variant.${{ inputs.split }}.json" \
+              parts/part*."$variant".*.json | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: results, path: out }
