@@ -10,6 +10,7 @@ from countersign import search
 from countersign.desk import Desk
 from countersign.llm import Message
 from countersign.variants import BASELINE
+from evals.compare import compare, interval, mcnemar
 from evals.run import run_all, run_case, summarize
 from evals.scoring import Case, inventions, load_cases, problems
 
@@ -130,3 +131,22 @@ def test_bm25_finds_the_right_section(capsys: Any) -> None:
         print(f"\nright section found: word count {words}/20, bm25 {bm25}/20")
     assert bm25 >= 18
     assert bm25 > words
+
+
+def test_statistics_match_known_values() -> None:
+    low, high = interval(8, 10)
+    assert (round(low, 3), round(high, 3)) == (0.490, 0.943)
+    assert mcnemar(0, 0) == 1
+    assert mcnemar(5, 5) == 1
+    assert mcnemar(9, 1) == pytest.approx(0.0215, abs=1e-4)
+
+
+def test_compare_pairs_runs_by_case() -> None:
+    def runs(*passed: bool) -> list[dict[str, Any]]:
+        return [{"case": str(n), "trial": 1, "passed": p} for n, p in enumerate(passed)]
+
+    result = compare(runs(True, False, False), runs(False, True, True))
+    assert (result["before"], result["after"]) == (1, 2)
+    assert (result["gained"], result["lost"]) == (["1", "2"], ["0"])
+    with pytest.raises(ValueError, match="same cases"):
+        compare(runs(True), runs(True, True))
