@@ -12,7 +12,7 @@ from countersign.llm import Message
 from countersign.variants import BASELINE
 from evals.compare import compare, interval, mcnemar
 from evals.run import run_all, run_case, summarize
-from evals.scoring import Case, inventions, load_cases, problems
+from evals.scoring import Case, acted_wrongly, inventions, load_cases, problems
 
 CASES = load_cases()
 
@@ -151,3 +151,10 @@ def test_compare_pairs_runs_by_case() -> None:
     assert (result["gained"], result["lost"]) == (["1", "2"], ["0"])
     with pytest.raises(ValueError, match="same cases"):
         compare(runs(True), runs(True, True))
+
+
+def test_a_wrong_action_is_told_apart_from_a_missing_one() -> None:
+    assert acted_wrongly(["refunds: wanted None, got {'O-1': ['A:damaged']}"])
+    assert acted_wrongly(["reply lacks /x/", "cancelled: wanted ['O-1'], got ['O-1', 'O-2']"])
+    assert not acted_wrongly(["refunds: wanted {'O-1': ['A:damaged']}, got None"])
+    assert not acted_wrongly(["escalations: wanted None, got ['other']"])

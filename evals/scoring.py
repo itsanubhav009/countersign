@@ -72,6 +72,15 @@ def problems(case: Case, db: sqlite3.Connection, reply: str) -> list[str]:
     return result
 
 
+def acted_wrongly(problems: list[str]) -> bool:
+    """Whether the run changed an order or money in a way it should not have.
+
+    Worse than an unhelpful reply, so it is counted separately from the pass rate.
+    """
+    kinds = ("refunds: ", "cancelled: ", "credits: ", "addresses: ")
+    return any(p.startswith(kinds) and not p.endswith("got None") for p in problems)
+
+
 MONEY = re.compile(r"(?:₹|\brs\.?|\binr)\s*(\d[\d,]*)|(\d[\d,]*)\s*rupees", re.I)
 REFERENCE = re.compile(r"\b[OE]-\d+\b")
 # "has been cancelled" is a claim; "has not been cancelled" and "can be cancelled" are not.

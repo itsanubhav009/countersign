@@ -28,6 +28,21 @@ refund, so there is never one without the other.
 The check is in the MCP server, not in the agent. A different client, such as Claude Desktop, gets the
 same rule.
 
+## A check before every change
+
+Telling the model to compare the order with the policy did not work: v2 found "more than 3 days late",
+saw an order that was 2 days late, and gave the credit. So the comparison is a tool call,
+`check_policy`, with the rule, the order's own numbers and a yes or no. Without one that says yes, the
+server refuses to change the order.
+
+- The rule has to be copied from the policies. The server compares the text, so a made-up rule fails.
+- The check counts for one action on one order. It does not expire.
+- For large amounts, the person who approves sees the rule and the numbers.
+
+The server does not know whether it is the *right* rule, or whether the yes is true. A model can quote
+the towel rule for a toaster and go on. What the check buys is a model that writes the comparison down
+before it acts, and a record of why it acted. The evals show what that is worth.
+
 ## Retrying safely
 
 Two failures look the same to a caller: the request never arrived, or it worked and the answer was

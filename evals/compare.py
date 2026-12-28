@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from evals.scoring import acted_wrongly
+
 
 def interval(passed: int, n: int, z: float = 1.96) -> tuple[float, float]:
     """95% Wilson interval for a pass rate. Unlike the textbook one, it holds for small n."""
@@ -61,6 +63,8 @@ def main() -> None:
     print(f"p-value {result['p_value']:.4f}")
     print()
     print(f"{'':<28}{'before':>10}{'after':>10}")
+    wrong = [sum(acted_wrongly(r["problems"]) for r in d["runs"]) for d in (before, after)]
+    print(f"{'wrong_actions':<28}{wrong[0]:>10}{wrong[1]:>10}")
     for key, value in before["summary"].items():
         print(f"{key:<28}{value!s:>10}{after['summary'][key]!s:>10}")
 

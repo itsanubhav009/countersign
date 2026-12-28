@@ -2,6 +2,29 @@
 
 Hard questions about this project, with short answers. Each one can be checked in the code.
 
+## The result
+
+**What did you measure?**
+On 20 tickets never used for tuning, the final version solves 16 and the baseline 10 (p = 0.03). The
+baseline wrongly changed an order or money on 4 of them, the final version on none.
+
+**What surprised you?**
+The better prompt made things worse in the way that matters. Version 2 solved 12 instead of 10, but took
+wrong actions on 7 tickets instead of 4, because it was told to act. Asking for a check in the prompt was
+not enough either: on 8 of 20 tickets version 3 tried to act without one, and the server refused.
+
+**Is 16 of 20 good enough to ship?**
+No. The 95% interval goes from 58% to 92%, the tickets are mine, and the model is small. I would let it
+draft replies for a person first, and collect real failures.
+
+**Did retries improve the score?**
+No, and I expected them to. The model reads "try again" and does. Retries saved 29% of the tokens on the
+tickets with failures and avoided one confusing reply.
+
+**Does `check_policy` prove that the model used the right rule?**
+No. It proves that the rule exists. A model can quote the towel rule for a toaster. It works because the
+comparison is written down before the action, and the person who approves sees it.
+
 ## The idea
 
 **What does it do, in two sentences?**
