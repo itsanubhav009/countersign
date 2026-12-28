@@ -55,6 +55,10 @@ def sections() -> tuple[Section, ...]:
     return tuple(found)
 
 
+def _as_result(section: Section) -> str:
+    return f"{section.title} ({section.document}): {section.text}"
+
+
 def by_word_count(query: str, limit: int = 1) -> list[str]:
     """The obvious first version: whole documents, ranked by how often the query's words occur."""
     wanted = set(_words(query))
@@ -85,14 +89,18 @@ def by_bm25(query: str, limit: int = 3) -> list[str]:
         if score:
             scored.append((score, section))
     scored.sort(key=lambda pair: -pair[0])
-    return [f"{s.title} ({s.document}): {s.text}" for _, s in scored[:limit]]
+    return [_as_result(section) for _, section in scored[:limit]]
 
 
 def is_quote(text: str) -> bool:
-    """Whether this passage really is in the policies, apart from spacing, case and quote marks."""
+    """Whether this passage really is in the policies, apart from spacing, case and quote marks.
+
+    A passage may include the title that search results start with: the model copies what it saw.
+    """
 
     def plain(value: str) -> str:
         return " ".join(value.lower().replace("`", "").split()).strip(" .\"'“”")
 
     wanted = plain(text)
-    return len(wanted) >= 20 and any(wanted in plain(body) for body in documents().values())
+    sources = [*documents().values(), *map(_as_result, sections())]
+    return len(wanted) >= 20 and any(wanted in plain(source) for source in sources)

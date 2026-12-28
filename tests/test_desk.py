@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from countersign import approvals, audit
+from countersign import approvals, audit, search
 from countersign.db import connect
 from countersign.desk import Desk, DeskError
 
@@ -198,3 +198,12 @@ def test_the_person_sees_the_rule_and_the_facts(db: sqlite3.Connection) -> None:
     assert "₹3299" in approval.summary
     assert "30 days after delivery" in approval.summary
     assert "6 days" in approval.summary
+
+
+def test_anything_search_returns_can_be_quoted() -> None:
+    for section in search.sections():
+        for result in search.by_bm25(section.title):
+            assert search.is_quote(result)
+            assert search.is_quote(result.split(": ", 1)[1])
+    for document in search.by_word_count("refund days delivery", limit=3):
+        assert search.is_quote(document)
